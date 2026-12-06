@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Rasd application
+- Keep the four pitch-demo roles on the index route with a validated view search parameter; this lets QR links open the spectator view directly.
+- Keep demo safety state in the pure rasd-state reducer and persist it in localStorage after hydration; the brief explicitly requests shared local demonstration state rather than a remote service.
+- Camera confidence and bounding boxes are explicitly simulated, including when a webcam is displayed; do not present them as a deployed computer-vision detector.
+- Define all visual tokens and reusable layout styles in src/styles.css; domain components use semantic classes and token references.

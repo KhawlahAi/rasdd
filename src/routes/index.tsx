@@ -1,23 +1,42 @@
 import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { RasdApp } from "@/components/rasd/rasd-app";
+import type { Role } from "@/lib/rasd-state";
+const titles: Record<Role, string> = {
+  organizer: "رصد | لوحة متابعة المباراة",
+  spectator: "رصد | سلامة الجمهور والمخارج",
+  volunteer: "رصد | فريق السلامة الميداني",
+  camera: "رصد | مراقبة الكاميرا ومحاكاة التنبيهات",
+};
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { view: Role } => ({
+    view:
+      search["view"] === "spectator" ||
+      search["view"] === "volunteer" ||
+      search["view"] === "camera"
+        ? search["view"]
+        : "organizer",
+  }),
+  head: ({ match }) => ({
+    meta: [
+      { title: titles[match.search.view] },
+      {
+        name: "description",
+        content:
+          "رصد آمن… لكل مباراة. متابعة سلامة الحشود والمخارج والبلاغات وإدارة الطوارئ في المباريات المحلية.",
+      },
+      { property: "og:title", content: titles[match.search.view] },
+      {
+        property: "og:description",
+        content:
+          "منصة رصد لسلامة المباريات: متابعة البلاغات، خريطة المخارج، فريق المتطوعين وتنبيهات الإخلاء.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const { view } = Route.useSearch();
+  return <RasdApp role={view} />;
 }

@@ -16,6 +16,11 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        safe: "bg-safe text-safe-foreground hover:bg-safe/90",
+        soft: "bg-safe-soft text-safe hover:bg-safe-soft/80",
+        warning: "bg-warning-soft text-warning hover:bg-warning-soft/80",
+        emergency: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        demo: "text-topbar-muted hover:bg-topbar-hover hover:text-topbar-foreground data-[active=true]:bg-topbar-hover data-[active=true]:text-topbar-foreground",
       },
       size: {
         default: "h-9 px-4 py-2",
