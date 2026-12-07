@@ -52,12 +52,12 @@
   --background: oklch(0.981 0.003 247);
   --foreground: oklch(0.235 0.029 260);
   --card: oklch(1 0 0);
-  --primary: oklch(0.48 0.139 151);
+  --primary: oklch(0.45 0.14 255);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.95 0.008 250);
   --muted: oklch(0.965 0.005 248);
   --muted-foreground: oklch(0.55 0.025 254);
-  --accent: oklch(0.954 0.029 151);
+  --accent: oklch(0.954 0.029 255);
   --border: oklch(0.922 0.008 251);
   --destructive: oklch(0.577 0.218 27);
   --destructive-foreground: oklch(1 0 0);
@@ -86,12 +86,12 @@
   --background: oklch(0.19 0.019 258);
   --foreground: oklch(0.935 0.009 250);
   --card: oklch(0.235 0.024 258);
-  --primary: oklch(0.72 0.151 151);
-  --primary-foreground: oklch(0.16 0.028 155);
+  --primary: oklch(0.72 0.13 255);
+  --primary-foreground: oklch(0.16 0.028 255);
   --secondary: oklch(0.29 0.025 255);
   --muted: oklch(0.28 0.022 255);
   --muted-foreground: oklch(0.72 0.022 253);
-  --accent: oklch(0.3 0.038 154);
+  --accent: oklch(0.3 0.038 255);
   --border: oklch(0.34 0.023 254);
   --safe: oklch(0.73 0.146 152);
   --safe-foreground: oklch(0.18 0.024 154);
@@ -1344,3 +1344,28 @@ a {
     display: none !important;
   }
 }
+
+/* Proactive demo monitoring: reuse the existing safety palette and layouts. */
+.proactive-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.incident-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.incident-filters label { min-width: 0; font-size: 11px; color: var(--muted-foreground); }
+.incident-filters .field-input { font-size: 11px; margin-top: 5px; padding: 7px 9px; }
+.incident-meta { display: block; font-size: 10px; line-height: 1.8; color: var(--muted-foreground); margin-top: 3px; }
+.incident-detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; font-size: 11px; padding: 14px 0; color: var(--muted-foreground); }
+.verification-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
+.verification-actions p { width: 100%; }
+.camera-alert-summary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; font-size: 10px; }
+.selected-map-incident { display: flex; align-items: center; gap: 8px; padding: 6px 16px; color: var(--info); font-size: 11px; }
+.selected-map-incident button { margin-right: auto; }
+.map-incident { cursor: pointer; }
+.map-incident:focus { outline: none; }
+.map-incident:focus circle { stroke: var(--info); stroke-width: 3; }
+.stadium-svg .camera-map-label { font-size: 8px; fill: var(--info); }
+.stadium-svg .density-map-label { font-size: 11px; font-weight: 600; fill: var(--foreground); }
+.stadium-svg .volunteer-map-label { font-size: 9px; fill: var(--card); }
+.volunteer-roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.simulated-feed img { animation: simulated-camera-pan 16s ease-in-out infinite alternate; }
+@keyframes simulated-camera-pan { from { transform: scale(1.02) translateX(-.5%); } to { transform: scale(1.08) translateX(.5%); } }
+@media (max-width: 1150px) { .feed-filters { flex-wrap: wrap; } .panel-heading { flex-wrap: wrap; } .volunteer-roster { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .proactive-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .incident-filters { grid-template-columns: 1fr; gap: 8px; } .incident-detail-meta { grid-template-columns: 1fr; } .camera-controls .detection-buttons button { min-height: 70px; height: auto; } .camera-controls .detection-buttons span { white-space: normal; min-width: 0; } .selected-map-incident { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .simulated-feed img { animation: none; } }

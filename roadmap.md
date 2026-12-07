@@ -1,7 +1,7 @@
-# Rasd roadmap
-- [x] Arabic RTL design and organizer dashboard
-- [x] Shared local event, reports, exit statuses, offline queue and sync
-- [x] Spectator and volunteer views, reporting and evacuation
-- [x] Camera access and labeled AI incident simulation
-- [x] QR sharing, event creation, broadcasts, post-event export
-- [x] Rule tests and desktop/mobile end-to-end checks
+# Rasd upgrade roadmap
+- [ ] Simulated camera events, confidence, risk and automatic alerts
+- [ ] Verification, nearest available volunteer assignment and response tracking
+- [ ] Camera coverage, density heatmap and incident selection on map
+- [ ] Source/severity/status/location filters and consistent statistics
+- [ ] Offline delivery distinction and preserved navigation
+- [ ] Rule tests and desktop/mobile flow verification

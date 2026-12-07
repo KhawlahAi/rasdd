@@ -34,3 +34,4 @@ use the editor.
 - Keep demo safety state in the pure rasd-state reducer and persist it in localStorage after hydration; the brief explicitly requests shared local demonstration state rather than a remote service.
 - Camera confidence and bounding boxes are explicitly simulated, including when a webcam is displayed; do not present them as a deployed computer-vision detector.
 - Define all visual tokens and reusable layout styles in src/styles.css; domain components use semantic classes and token references.
+- Keep simulated camera metadata, verification, delivery and nearest-available volunteer assignment in the shared reducer and pure helpers so all demo views and statistics agree.

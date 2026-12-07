@@ -1,8 +1,10 @@
-import type { RasdState, ExitId, ExitStatus } from "@/lib/rasd-state";
+import { cameras, volunteers, cameraDensity, zonePosition, incidentLabel, type Incident, type RasdState, type ExitId, type ExitStatus } from "@/lib/rasd-state";
 interface Props {
   state: RasdState;
   onExit?: (id: ExitId) => void;
   simplified?: boolean;
+  selectedIncident?: string | null;
+  onIncident?: (incident: Incident) => void;
 }
 const exitColor: Record<ExitStatus, string> = {
   open: "var(--safe)",
@@ -14,7 +16,7 @@ const exitBackground: Record<ExitStatus, string> = {
   crowded: "var(--warning-soft)",
   closed: "var(--danger-soft)",
 };
-export function StadiumMap({ state, onExit, simplified = false }: Props) {
+export function StadiumMap({ state, onExit, simplified = false, selectedIncident, onIncident }: Props) {
   const exit = (id: ExitId, x: number, y: number) => {
     const status = state.exits[id];
     return (
@@ -130,6 +132,16 @@ export function StadiumMap({ state, onExit, simplified = false }: Props) {
           <path d="M180 123H213V180H180M420 123H387V180H420M180 135H193V167H180M420 135H407V167H420" />
           <path d="M213 136Q229 151 213 167M387 136Q371 151 387 167" />
         </g>
+        {!simplified && cameras.map((camera) => {
+          const density = cameraDensity(state, camera.id);
+          return <g key={camera.id} className="map-camera"><title>{camera.id} · {camera.zone} · كثافة محاكاة {density}%</title>
+            <ellipse cx={camera.x} cy={camera.y} rx={camera.id === "CAM 03" ? 110 : 32} ry={camera.id === "CAM 03" ? 28 : 66} fill={density >= 80 ? "var(--destructive)" : "var(--info)"} fillOpacity=".18" stroke="var(--info)" strokeDasharray="3 3" />
+            <rect x={camera.x - 23} y={camera.y - 8} width="46" height="16" rx="3" fill="var(--card)" stroke="var(--info)" />
+            <text x={camera.x} y={camera.y + 3} textAnchor="middle" className="camera-map-label">{camera.id}</text>
+            <text x={camera.x} y={camera.y + 27} textAnchor="middle" className="density-map-label">{density}%</text>
+          </g>;
+        })}
+        {!simplified && volunteers.map((v) => <g key={v.name} transform={`translate(${v.x + 28} ${v.y + 18})`}><title>المتطوع {v.name} · {state.reports.some((r) => !r.queued && r.status !== "closed" && r.assigned === v.name) ? "مشغول" : "متاح"}</title><circle r="9" fill="var(--info)" stroke="var(--card)" strokeWidth="2" /><text y="3" textAnchor="middle" className="volunteer-map-label">{v.name.slice(0, 1)}</text><text y="21" textAnchor="middle" className="camera-map-label">{v.name}</text></g>)}
         {exit("A", 480, 61)}
         {exit("B", 481, 238)}
         {exit("C", 116, 238)}
@@ -159,18 +171,15 @@ export function StadiumMap({ state, onExit, simplified = false }: Props) {
         {!simplified &&
           state.reports
             .filter((r) => r.status !== "closed" && !r.queued)
-            .slice(0, 5)
+            .filter((r, i) => i < 5 || r.id === selectedIncident)
             .map((r, i) => {
-              const x = r.zone.includes("A")
-                ? 471
-                : r.zone.includes("B")
-                  ? 458
-                  : r.zone.includes("الغربي")
-                    ? 148
-                    : 451;
-              const y = r.zone.includes("مخرج") ? (r.zone.includes("A") ? 79 : 224) : 120 + i * 16;
+              const point = zonePosition(r.zone);
+              const x = point.x + (i % 3 - 1) * 12;
+              const y = point.y + 38 + Math.floor(i / 3) * 15;
               return (
-                <g key={r.id}>
+                <g key={r.id} role={onIncident ? "button" : undefined} tabIndex={onIncident ? 0 : undefined} aria-label={`موقع ${incidentLabel(r)} · ${r.zone}`} className="map-incident" onClick={() => onIncident?.(r)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onIncident?.(r); } }}>
+                  <title>{incidentLabel(r)} · {r.zone}</title>
+                  {r.id === selectedIncident && <circle cx={x} cy={y} r="20" fill="none" stroke="var(--info)" strokeWidth="3" />}
                   <circle
                     className="live-pin"
                     cx={x}
@@ -227,13 +236,14 @@ export function MapLegend() {
         <i className="legend-dot bg-warning" />
         مخرج مزدحم
       </span>
+      <span><i className="legend-dot bg-danger-soft" />كثافة مرتفعة · محاكاة</span>
       <span>
         <i className="legend-dot bg-destructive" />
         بلاغ نشط
       </span>
       <span>
         <i className="legend-dot bg-info" />
-        نقطة التجمع
+        كاميرا / تغطية / متطوع
       </span>
     </div>
   );

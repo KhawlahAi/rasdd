@@ -52,6 +52,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
+  cameras, volunteers, detectionEvents, makeDetection, verificationOf, verificationLabels, severityLabels, incidentLabel, filterIncidents,
+  type DetectionEvent, type Verification,
   categories,
   initialState,
   makeReport,
@@ -129,6 +131,7 @@ function ReportBadge({ report }: { report: Incident }) {
     >
       {report.queued
         ? "بانتظار المزامنة"
+        : report.source === "ai" ? verificationLabels[verificationOf(report)]
         : report.status === "closed"
           ? "مغلق"
           : report.status === "progress"
@@ -148,7 +151,7 @@ function SourceBadge({ report }: { report: Incident }) {
       ) : (
         <>
           <UserRound />
-          بلاغ يدوي
+          {report.source === "volunteer" ? "بلاغ متطوع" : "بلاغ يدوي"}
         </>
       )}
     </span>
@@ -205,6 +208,12 @@ export function RasdApp({ role }: { role: Role }) {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState("dashboard");
   const [filter, setFilter] = useState("all");
+  const [severityFilter, setSeverityFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [zoneFilter, setZoneFilter] = useState("all");
+  const [cameraId, setCameraId] = useState<string>("CAM 01");
+  const [volunteerName, setVolunteerName] = useState("محمد");
+  const [highlightedIncident, setHighlightedIncident] = useState<string | null>(null);
   const [eventModal, setEventModal] = useState(false);
   const [reportModal, setReportModal] = useState(false);
   const [emergencyModal, setEmergencyModal] = useState(false);
@@ -269,36 +278,39 @@ export function RasdApp({ role }: { role: Role }) {
     void navigate({ to: "/", search: { view: next } });
     setTab("dashboard");
   };
-  const detect = (category: Category) => {
+  const detect = (event: DetectionEvent) => {
     dispatch({
       type: "report",
-      report: makeReport(
-        category,
-        categories[category].zone,
-        `رصد محاكاة بثقة ${categories[category].confidence}%`,
-        "ai",
-      ),
+      report: makeDetection(event, cameraId),
     });
-    toast.warning(`رصد ذكاء اصطناعي: ${categories[category].label}`, {
-      description: state.online ? "أُرسل إلى لوحة المنظّم" : "حُفظ بانتظار المزامنة",
+    toast.warning(`DEMO · ${detectionEvents[event].label}`, {
+      description: state.online ? "تنبيه للمنظّم · بانتظار التحقق الميداني والإسناد لأقرب متطوع متاح" : "حُفظ محلياً؛ لم يصل للمنظّم بعد",
     });
     alertSound();
   };
   useEffect(() => {
     if (!autoScan || role !== "camera") return;
     const interval = setInterval(() => {
-      const scenarios: Category[] = ["crowd", "injury", "exit"];
+      const scenarios: DetectionEvent[] = ["fighting", "pushing", "overcrowding", "movement"];
       const category = scenarios[autoIndex.current % scenarios.length];
       autoIndex.current++;
       if (category) detect(category);
     }, 15000);
     return () => clearInterval(interval);
-  }, [autoScan, role, state.online]);
+  }, [autoScan, role, state.online, cameraId]);
   const connection = (online: boolean) => {
     dispatch({ type: "connection", online });
-    if (online && queued > 0) toast.success(`تمت مزامنة ${queued} بلاغات مع لوحة المنظّم`);
+    if (online && queued > 0) toast.success(`تمت مزامنة ${queued} بلاغات مع لوحة المنظّم المحلية`);
     else toast(online ? "تم استعادة الاتصال" : "تم تفعيل وضع أوفلاين");
   };
+  useEffect(() => {
+    const offline = () => connection(false);
+    const online = () => connection(true);
+    if (!navigator.onLine) dispatch({ type: "connection", online: false });
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    return () => { window.removeEventListener("offline", offline); window.removeEventListener("online", online); };
+  }, [queued]);
   const openReport = () => {
     setSelected(null);
     setNote("");
@@ -307,7 +319,7 @@ export function RasdApp({ role }: { role: Role }) {
   };
   const submitReport = () => {
     if (!selected) return;
-    dispatch({ type: "report", report: makeReport(selected, zone, note, "manual") });
+    dispatch({ type: "report", report: makeReport(selected, zone, note, role === "volunteer" ? "volunteer" : "manual") });
     setReportModal(false);
     toast.success(
       state.online
@@ -383,6 +395,12 @@ export function RasdApp({ role }: { role: Role }) {
       </div>
     </div>
   );
+  const filteredReports = filterIncidents(state.reports, { source: filter, severity: severityFilter, status: statusFilter, zone: zoneFilter });
+  const verify = (report: Incident, verification: Verification) => {
+    dispatch({ type: "verify", id: report.id, verification, now: Date.now() });
+    setDetail(null);
+    toast.success(verificationLabels[verification]);
+  };
   const reportList = (full = false) => (
     <section className="panel">
       <div className="panel-heading">
@@ -394,6 +412,7 @@ export function RasdApp({ role }: { role: Role }) {
           {[
             ["all", "الكل"],
             ["manual", "يدوي"],
+            ["volunteer", "متطوع"],
             ["ai", "ذكاء اصطناعي"],
           ].map(([key, label]) => (
             <Button
@@ -405,6 +424,19 @@ export function RasdApp({ role }: { role: Role }) {
             </Button>
           ))}
         </div>
+      </div>
+      <div className="incident-filters">
+        <label>الخطورة<select aria-label="تصفية الخطورة" className="field-input" value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value)}>
+          <option value="all">كل المستويات</option>{Object.entries(severityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label>الحالة<select aria-label="تصفية الحالة" className="field-input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">كل الحالات</option><option value="queued">محفوظ محلياً</option>
+          <option value="open">مفتوح (يدوي / متطوع)</option><option value="progress">قيد المعالجة</option><option value="closed">مغلق (يدوي / متطوع)</option>
+          {Object.entries(verificationLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label>الموقع<select aria-label="تصفية الموقع" className="field-input" value={zoneFilter} onChange={(e) => setZoneFilter(e.target.value)}>
+          <option value="all">كل المواقع</option>{[...new Set([...cameras.map((c) => c.zone), "مخرج A", "مخرج B", "مخرج C"])].map((z) => <option key={z}>{z}</option>)}
+        </select></label>
       </div>
       <div className="reports-scroll">
         <table className="reports-table">
@@ -418,8 +450,7 @@ export function RasdApp({ role }: { role: Role }) {
             </tr>
           </thead>
           <tbody>
-            {activeReports
-              .filter((r) => filter === "all" || r.source === filter)
+            {filteredReports
               .slice(0, full ? 100 : 4)
               .map((r) => {
                 const Icon = categoryIcons[r.category];
@@ -434,13 +465,15 @@ export function RasdApp({ role }: { role: Role }) {
                               : "text-warning"
                           }
                         />
-                        {categories[r.category].short}
+                        {incidentLabel(r)}
                       </div>
                       <SourceBadge report={r} />
+                      <span className="incident-meta">{r.cameraId ?? (r.source === "ai" ? "CAM 01" : r.source === "volunteer" ? "ميداني" : "جمهور")} · <span className={(r.severity ?? "high") === "critical" ? "text-destructive" : "text-warning"}>{severityLabels[r.severity ?? "high"]}</span> · {r.queued ? "محفوظ محلياً — غير مُسلّم" : "وصل للوحة المحلية"}</span>
+                      {r.assigned && <span className="incident-meta">مسند إلى {r.assigned}</span>}
                     </td>
                     <td className="text-muted-foreground">{r.zone}</td>
                     <td className="text-muted-foreground whitespace-nowrap">
-                      {timeAgo(r.createdAt)}
+                      {new Date(r.createdAt).toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                     </td>
                     <td>
                       <ReportBadge report={r} />
@@ -450,10 +483,11 @@ export function RasdApp({ role }: { role: Role }) {
                         variant="ghost"
                         size="icon"
                         className="report-action"
-                        aria-label={`إدارة بلاغ ${categories[r.category].short}`}
+                        aria-label={`إدارة بلاغ ${incidentLabel(r)}`}
                         title="إدارة البلاغ"
                         onClick={() => {
                           setDetail(r);
+                          setHighlightedIncident(r.id);
                           setVolunteerNote(r.note);
                         }}
                       >
@@ -465,7 +499,7 @@ export function RasdApp({ role }: { role: Role }) {
               })}
           </tbody>
         </table>
-        {activeReports.length === 0 && <p className="empty-state">لا توجد بلاغات لهذا الحدث</p>}
+        {filteredReports.length === 0 && <p className="empty-state">لا توجد بلاغات تطابق التصفية</p>}
       </div>
       <div className="feed-footer">
         <span className="flex items-center gap-1">
@@ -480,6 +514,7 @@ export function RasdApp({ role }: { role: Role }) {
       </div>
     </section>
   );
+  const highlightedReport = state.reports.find((r) => r.id === highlightedIncident);
   const mapPanel = (
     <section className="panel">
       <div className="panel-heading">
@@ -492,7 +527,8 @@ export function RasdApp({ role }: { role: Role }) {
           {openExits} مخارج مفتوحة
         </span>
       </div>
-      <StadiumMap state={state} onExit={setExitModal} />
+      <StadiumMap state={state} onExit={setExitModal} selectedIncident={highlightedIncident} onIncident={(r) => { setHighlightedIncident(r.id); setDetail(r); setVolunteerNote(r.note); }} />
+      {highlightedReport && <div className="selected-map-incident"><MapPin className="size-4" />{incidentLabel(highlightedReport)} · {highlightedReport.zone}<Button variant="ghost" size="icon" aria-label="إلغاء تحديد الموقع" onClick={() => setHighlightedIncident(null)}><X /></Button></div>}
       <MapLegend />
     </section>
   );
@@ -561,7 +597,7 @@ export function RasdApp({ role }: { role: Role }) {
     </section>
   );
   const statsGrid = (
-    <div className="stats-grid">
+    <div className="stats-grid proactive-stats">
       <Stat
         label="الحضور المتوقع"
         value={state.event.attendance}
@@ -582,6 +618,12 @@ export function RasdApp({ role }: { role: Role }) {
         <span className="text-warning">
           {activeReports.filter((r) => r.status === "open").length} بلاغات تحتاج المتابعة
         </span>
+      </Stat>
+      <Stat label="تنبيهات AI مؤكدة" value={stats.verifiedAI} icon={ShieldCheck} tone="bg-info-soft text-info">
+        تحقق ميداني · محاكاة
+      </Stat>
+      <Stat label="الكاميرات المتصلة" value={`${stats.connectedCameras} / ${cameras.length}`} icon={Camera} tone="bg-info-soft text-info">
+        {state.online ? "شبكة محاكاة متصلة" : "شبكة محاكاة غير متصلة"}
       </Stat>
       <Stat
         label="البلاغات المعالجة"
@@ -873,7 +915,7 @@ export function RasdApp({ role }: { role: Role }) {
                 {statsGrid}
                 <div className="monitor-grid">
                   {mapPanel}
-                  <CameraFeed detection={state.lastDetection} onOpen={() => changeRole("camera")} />
+                  <CameraFeed state={state} cameraId={cameraId} onOpen={() => changeRole("camera")} />
                 </div>
                 <div className="lower-grid">
                   {reportList()}
@@ -899,7 +941,7 @@ export function RasdApp({ role }: { role: Role }) {
                     icon={Radio}
                     tone="bg-info-soft text-info"
                   >
-                    يدوي {stats.manual} · ذكاء اصطناعي {stats.ai}
+                    يدوي {stats.manual} · متطوع {stats.volunteer} · ذكاء اصطناعي {stats.ai}
                   </Stat>
                   <Stat
                     label="نسبة معالجة البلاغات"
@@ -929,6 +971,7 @@ export function RasdApp({ role }: { role: Role }) {
                 <div className="summary-grid">
                   <section className="summary-section">
                     <h3>مصادر البلاغات</h3>
+                    <div className="summary-row"><span>بلاغات المتطوعين</span><strong>{stats.volunteer}</strong></div>
                     <div className="summary-row">
                       <span>بلاغات يدوية</span>
                       <strong>{stats.manual}</strong>
@@ -965,20 +1008,10 @@ export function RasdApp({ role }: { role: Role }) {
               </>
             ) : (
               <>
-                <div className="summary-section">
-                  <h3>المتطوع محمد — مسؤول مخرج B</h3>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {
-                      activeReports.filter((r) => r.assigned === "محمد" && r.status !== "closed")
-                        .length
-                    }{" "}
-                    بلاغات مسندة · متاح للمباشرة
-                  </p>
-                  <Button variant="safe" onClick={() => changeRole("volunteer")}>
-                    <ShieldCheck />
-                    فتح واجهة المتطوع
-                  </Button>
-                </div>
+                <div className="volunteer-roster">{volunteers.map((v) => {
+                  const assigned = activeReports.filter((r) => r.assigned === v.name && r.status !== "closed").length;
+                  return <article className="volunteer-card" key={v.name}><h3>{v.name} · {v.zone}</h3><p>{assigned} بلاغات مسندة · {assigned ? "مشغول" : "متاح"}</p><Button variant="outline" onClick={() => { setVolunteerName(v.name); changeRole("volunteer"); }}><ShieldCheck />فتح واجهة المتطوع</Button></article>;
+                })}</div>
                 {reportList(true)}
               </>
             )}
@@ -1006,7 +1039,7 @@ export function RasdApp({ role }: { role: Role }) {
           </div>
           {eventStrip}
           <div className="camera-full">
-            <CameraFeed detection={state.lastDetection} simulation={simulation} />
+            <CameraFeed state={state} cameraId={cameraId} simulation={simulation} />
             <section className="panel camera-controls">
               <h3 className="flex items-center gap-2">
                 <Settings2 className="size-4" />
@@ -1028,27 +1061,14 @@ export function RasdApp({ role }: { role: Role }) {
                   aria-label="الرصد التلقائي"
                 />
               </div>
+              <label className="field-label">الكاميرا<select className="field-input" aria-label="اختيار الكاميرا" value={cameraId} onChange={(e) => setCameraId(e.target.value)}>{cameras.map((c) => <option key={c.id} value={c.id}>{c.id} · {c.zone}</option>)}</select></label>
               <div className="detection-buttons">
-                {(["crowd", "injury", "exit"] as const).map((c) => {
-                  const Icon = categoryIcons[c];
-                  return (
-                    <Button
-                      variant={c === "injury" ? "outline" : "warning"}
-                      key={c}
-                      onClick={() => detect(c)}
-                    >
-                      <Icon />
-                      <span>
-                        {c === "crowd"
-                          ? "رصد تكدس وزحام"
-                          : c === "injury"
-                            ? "رصد سقوط / إصابة"
-                            : "رصد انسداد مخرج طوارئ"}
-                        <small>محاكاة رصد · ثقة {categories[c].confidence}%</small>
-                      </span>
-                      <Plus className="mr-auto" />
-                    </Button>
-                  );
+                {(Object.keys(detectionEvents) as DetectionEvent[]).map((event) => {
+                  const scenario = detectionEvents[event];
+                  const Icon = categoryIcons[scenario.category];
+                  return <Button variant="outline" key={event} onClick={() => detect(event)}>
+                    <Icon /><span>{scenario.label}<small>DEMO / SIMULATION · ثقة {scenario.confidence}% · {severityLabels[scenario.severity]}</small></span><Plus className="mr-auto" />
+                  </Button>;
                 })}
               </div>
               <p className="camera-disclaimer">
@@ -1067,10 +1087,10 @@ export function RasdApp({ role }: { role: Role }) {
               <ShieldCheck className="size-3" />
               {state.broadcast ? "تنبيه من المنظّم" : "آمن — فريق السلامة معك"}
             </span>
-            <h2>{role === "volunteer" ? "المتطوع محمد" : state.event.name}</h2>
+            <h2>{role === "volunteer" ? `المتطوع ${volunteerName}` : state.event.name}</h2>
             <p>
               {role === "volunteer"
-                ? "مسؤول مخرج B · فريق السلامة الميداني"
+                ? `${volunteers.find((v) => v.name === volunteerName)?.zone} · فريق السلامة الميداني`
                 : `${state.event.venue} · ${dateLabel(state.event.date)}`}
             </p>
           </div>
@@ -1134,16 +1154,17 @@ export function RasdApp({ role }: { role: Role }) {
                 .filter((r) => r.queued)
                 .map((r) => (
                   <div className="volunteer-card mt-4" key={r.id}>
-                    <h3>{categories[r.category].label}</h3>
+                    <h3>{incidentLabel(r)}</h3>
                     <ReportBadge report={r} />
                   </div>
                 ))}
             </>
           ) : (
             <>
+              <label className="field-label">متطوع السلامة<select aria-label="اختيار المتطوع" className="field-input" value={volunteerName} onChange={(e) => setVolunteerName(e.target.value)}>{volunteers.map((v) => <option key={v.name}>{v.name}</option>)}</select></label>
               <h3 className="font-semibold text-base mb-4">البلاغات المسندة إليك</h3>
               {state.reports
-                .filter((r) => r.assigned === "محمد")
+                .filter((r) => !r.queued && r.assigned === volunteerName)
                 .map((r) => {
                   const Icon = categoryIcons[r.category];
                   return (
@@ -1154,7 +1175,7 @@ export function RasdApp({ role }: { role: Role }) {
                       </div>
                       <h3 className="flex items-center gap-2">
                         <Icon className="size-4 text-warning" />
-                        {categories[r.category].short}
+                        {incidentLabel(r)}
                       </h3>
                       <SourceBadge report={r} />
                       <p>{r.note || "يرجى التحقق من الموقع وتقديم المساعدة."}</p>
@@ -1181,7 +1202,7 @@ export function RasdApp({ role }: { role: Role }) {
                     </article>
                   );
                 })}
-              {!state.reports.some((r) => r.assigned === "محمد") && (
+              {!state.reports.some((r) => !r.queued && r.assigned === volunteerName) && (
                 <p className="empty-state">لا توجد بلاغات مسندة إليك حالياً</p>
               )}
               <Button variant="safe" className="help-button" onClick={openReport}>
@@ -1370,10 +1391,10 @@ export function RasdApp({ role }: { role: Role }) {
       <Modal
         open={detail !== null}
         onClose={() => setDetail(null)}
-        title={detail ? categories[detail.category].short : "إدارة البلاغ"}
+        title={detail ? incidentLabel(detail) : "إدارة البلاغ"}
         description={
           detail
-            ? `${detail.zone} · ${timeAgo(detail.createdAt)} · ${detail.source === "ai" ? "رصد ذكاء اصطناعي (محاكاة)" : "بلاغ يدوي"}`
+            ? `${detail.zone} · ${timeAgo(detail.createdAt)} · ${detail.source === "ai" ? "رصد ذكاء اصطناعي (محاكاة)" : detail.source === "volunteer" ? "بلاغ متطوع" : "بلاغ يدوي"}`
             : ""
         }
       >
@@ -1388,6 +1409,20 @@ export function RasdApp({ role }: { role: Role }) {
                 <span className="badge badge-neutral">مسند إلى {detail.assigned}</span>
               )}
             </div>
+            <div className="incident-detail-meta">
+              <span>المصدر: {detail.source === "ai" ? "DEMO / SIMULATION" : detail.source === "volunteer" ? "متطوع" : "يدوي"}</span>
+              <span>الكاميرا: {detail.cameraId ?? "—"}</span><span>الخطورة: {severityLabels[detail.severity ?? "high"]}</span>
+              <span>وقت الرصد: {new Date(detail.createdAt).toLocaleString("ar-SA")}</span>
+              <span>{detail.queued ? "محفوظ محلياً — لم يتم التسليم" : "تم التسليم للوحة المحلية"}</span>
+              <span>المباشرة: {detail.respondedAt ? new Date(detail.respondedAt).toLocaleTimeString("ar-SA") : "لم تتم بعد"}</span>
+              <span>الإغلاق: {detail.resolvedAt ? new Date(detail.resolvedAt).toLocaleTimeString("ar-SA") : "—"}</span>
+            </div>
+            {detail.source === "ai" && !detail.queued && detail.status !== "closed" && <div className="verification-actions">
+              <Button variant="soft" onClick={() => verify(detail, "verified")}><ShieldCheck />تأكيد بعد التحقق الميداني</Button>
+              <Button variant="outline" onClick={() => verify(detail, "false_alarm")}><X />إنذار كاذب</Button>
+              <p className="text-muted-foreground text-xs">تنبؤ محاكاة؛ لا يفعّل الإخلاء تلقائياً.</p>
+            </div>}
+            <StadiumMap state={state} selectedIncident={detail.id} />
             <label className="field-label">
               ملاحظة المتابعة
               <textarea
@@ -1398,14 +1433,9 @@ export function RasdApp({ role }: { role: Role }) {
                 maxLength={300}
               />
             </label>
-            {detail.status !== "closed" && (
+            {detail.status !== "closed" && !detail.queued && (
               <div className="flex flex-wrap gap-2">
-                {role !== "volunteer" && (
-                  <Button variant="outline" onClick={() => resolve(detail, "progress", "محمد")}>
-                    <UserRound />
-                    إسناد إلى محمد
-                  </Button>
-                )}
+                {role !== "volunteer" && <label className="field-label">إسناد المتطوع<select aria-label="إسناد المتطوع" className="field-input" value={detail.assigned} onChange={(e) => { dispatch({ type: "assign", id: detail.id, assigned: e.target.value }); setDetail({ ...detail, assigned: e.target.value }); }}><option value="">بانتظار متطوع متاح</option>{volunteers.map((v) => <option key={v.name}>{v.name}</option>)}</select></label>}
                 {detail.status === "open" && (
                   <Button variant="safe" onClick={() => resolve(detail, "progress")}>
                     <Check />
@@ -1419,7 +1449,7 @@ export function RasdApp({ role }: { role: Role }) {
               </div>
             )}
             {detail.status === "closed" && (
-              <p className="text-safe text-sm">تمت معالجة هذا البلاغ وإغلاقه.</p>
+              <p className="text-safe text-sm">{verificationOf(detail) === "false_alarm" ? "أُغلق كإنذار كاذب." : "تمت معالجة هذا البلاغ وإغلاقه."}</p>
             )}
           </>
         )}
