@@ -71,7 +71,10 @@ export function CameraFeed({ state, cameraId = "CAM 01", simulation = true, onOp
       </div>
       <div className={`camera-viewport ${simulation ? "simulated-feed" : ""}`}>
         {simulation ? (
-          <img src={stadium.url} alt="مدرجات ملعب كرة القدم في حائل — مشهد محاكاة الكاميرا" />
+         <img
+  src={stadium.url.startsWith("/") ? `${import.meta.env.BASE_URL}${stadium.url.slice(1)}` : stadium.url}
+  alt="مدرجات ملعب كرة القدم في حائل — مشهد محاكاة الكاميرا"
+/>
         ) : (
           <video ref={video} autoPlay playsInline muted />
         )}
