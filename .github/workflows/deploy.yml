@@ -28,6 +28,14 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      - name: Prepare GitHub Pages entry
+        run: |
+          if [ -f .output/public/_shell.html ] && [ ! -f .output/public/index.html ]; then
+            cp .output/public/_shell.html .output/public/index.html
+          fi
+          if [ -f .output/public/index.html ]; then
+            cp .output/public/index.html .output/public/404.html
+          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
